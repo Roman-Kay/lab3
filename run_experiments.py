@@ -20,10 +20,13 @@ ROOT = Path(__file__).resolve().parent
 
 def prepare(frame, target, stratify=False):
     y = frame[target].to_numpy()
+    # берем все кроме target
     x = frame.drop(columns=target).to_numpy(dtype=float)
     x_train, x_test, y_train, y_test = train_test_split(
         x, y, test_size=0.2, random_state=42, stratify=y if stratify else None)
+    
     scaler = StandardScaler()
+    # fit_transform вычелисть по формуле (знач - среднее стобца) / стандратное отклоенение fit еще вычеляет и запомниает отклоенения каждого столбца поэтому поэтому мы в transform используем уже запомненные числа
     return scaler.fit_transform(x_train), y_train, scaler.transform(x_test), y_test
 
 
@@ -31,17 +34,22 @@ def main():
     students = pd.read_csv(ROOT / 'Student_Performance.csv')
     students['Extracurricular Activities'] = students['Extracurricular Activities'].map({'Yes': 1, 'No': 0})
     credit = pd.read_csv(ROOT / 'german.csv', sep=';')
+    # * распоковка в отедльные аргементы
     reg_data = RegressionInput(*prepare(students, 'Performance Index'))
     cls_data = ClassificationInput(*prepare(credit, 'Creditability', True))
     reg = train_linear_regression(reg_data)
     cls = train_logistic_classifier(cls_data)
     baselines = compare_classical_models(cls_data)
+    # качесвто наей
     own = classification_metrics(cls_data.test_target, cls.predictions, cls.probabilities)
     results = {'linear_regression': {'test_mse': float(mean_squared_error(reg_data.test_target, reg.predictions))},
                'classification': {'own_logistic': asdict(own), **asdict(baselines)}}
     (ROOT / 'experiment_results.json').write_text(json.dumps(results, indent=2) + '\n')
     fig, axes = plt.subplots(1, 2, figsize=(10, 4))
     for ax, history, title in zip(axes, [reg.loss_history, cls.loss_history], ['Linear regression: train MSE', 'Logistic regression: train BCE']):
+        # Строим график изменения ошибки при обучении.
+        # По оси X — номера эпох от 1 до количества эпох.
+        # По оси Y — значения ошибки, сохранённые в history.
         ax.plot(np.arange(1, len(history) + 1), history)
         ax.set(xlabel='Epoch', ylabel='Loss', title=title)
         ax.grid(alpha=0.3)
